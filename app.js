@@ -14,7 +14,7 @@ const navItems = [
 ];
 
 const { model, readOnly, notice } = loadWorkspace();
-const state = { view: "day", day: today(), group: "", showDone: true };
+const state = { view: "day", day: today(), group: "", showDone: true, showMatrixDone: false };
 let storageNotice = notice;
 let storageBlocked = readOnly;
 let modal;
@@ -24,13 +24,6 @@ function escapeText(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[char]);
-}
-
-function shiftDay(day, amount) {
-  const date = dateObject(day);
-  date.setUTCDate(date.getUTCDate() + amount);
-  const shifted = date.toISOString().slice(0, 10);
-  return isDay(shifted) ? shifted : day;
 }
 
 function formatDay(day) {
@@ -102,25 +95,37 @@ function groupNavigation() {
 }
 
 function render() {
+  const day = state.view === "day" ? summarizeDay(state.day, today()) : null;
   application.innerHTML = `<div class="workspace">
     <div class="workspace-header"><header class="app-bar"><div class="bar-inner">
       <span class="brand"><i aria-hidden="true"></i>Вереск</span>${navigation()}${addButton()}
     </div></header>${navigation(true)}</div>
     <div class="workspace-body"><aside class="side-context">
-      ${state.view === "day" ? dayContext() : ""}${groupNavigation()}
+      ${day ? dayContext(day) : ""}${groupNavigation()}
     </aside>
     <main id="content" class="content" tabindex="-1">
       ${storageNotice ? `<p class="storage-notice" role="status">${storageNotice}</p>` : ""}
-      ${workspaceContent()}
+      ${workspaceContent(day)}
     </main></div>
   </div>`;
 }
 
-function dayContext() {
-  const tasks = model.tasks.filter((task) => task.date === state.day);
+function summarizeDay(day, currentDay) {
+  const isToday = day === currentDay;
+  const tasks = model.tasks.filter((task) => {
+    if (task.date === day) return true;
+    if (!isToday) return false;
+    return task.done ? task.completedOn === day : task.date < day;
+  }).sort(compareTasks);
   const done = tasks.filter((task) => task.done).length;
+  const scope = isToday ? "С учётом просроченных и задач без даты" : "";
+  return { tasks, done, remaining: tasks.length - done, isToday, scope };
+}
+
+function dayContext({ done, remaining, scope }) {
   return `<section class="day-context" aria-label="Итог дня">
-    <h2>Итог дня</h2><dl><div><dt>Выполнено</dt><dd>${done}</dd></div><div><dt>Осталось</dt><dd>${tasks.length - done}</dd></div></dl>
+    <h2>Итог дня</h2><dl><div><dt>Выполнено</dt><dd>${done}</dd></div><div><dt>Осталось</dt><dd>${remaining}</dd></div></dl>
+    ${scope ? `<p class="day-scope">${scope}</p>` : ""}
   </section>`;
 }
 
@@ -134,11 +139,9 @@ function titleForView() {
   }
 }
 
-function workspaceContent() {
+function workspaceContent(day) {
   const currentDay = today();
-  const isToday = state.view === "day" && state.day === currentDay;
-  const selectedTasks = model.tasks.filter((task) => {
-    if (state.view === "day") return task.date === state.day;
+  const selectedTasks = day?.tasks ?? model.tasks.filter((task) => {
     if (state.view === "upcoming") return task.date > currentDay;
     if (state.view === "group") return task.group === state.group;
     return true;
@@ -147,13 +150,12 @@ function workspaceContent() {
   const primaryTask = selectedTasks.find((task) => task.id === primaryId);
   const active = selectedTasks.filter((task) => !task.done && task.id !== primaryId);
   const done = selectedTasks.filter((task) => task.done && task.id !== primaryId);
-  const overdue = isToday
-    ? model.tasks.filter((task) => task.date && task.date < currentDay && !task.done).sort(compareTasks) : [];
-  const undated = isToday ? model.tasks.filter((task) => !task.date && !task.done) : [];
-  const summary = selectedTasks.filter((task) => task.done).length;
+  const planned = day?.isToday ? active.filter((task) => task.date === state.day) : active;
+  const overdue = day?.isToday ? active.filter((task) => task.date && task.date < state.day) : [];
+  const undated = day?.isToday ? active.filter((task) => !task.date) : [];
 
   const heading = `<header class="page-heading"><div><h1>${escapeText(titleForView())}</h1>
-    ${state.view === "day" ? `<p>${weekdayFormat.format(dateObject(state.day))}${isToday ? `, ${formatDay(state.day)}` : ""}</p>` : ""}
+    ${day ? `<p>${weekdayFormat.format(dateObject(state.day))}${day.isToday ? `, ${formatDay(state.day)}` : ""}</p>` : ""}
     </div>${state.view === "day" ? `<div class="day-tools">${dayControls()}</div>`
       : state.view === "group" && state.group ? action("Настроить группу", "edit", "edit-group", state.group) : ""}</header>`;
 
@@ -166,12 +168,14 @@ function workspaceContent() {
     <p class="quick-error" id="quick-error" role="status" hidden></p>
   </form>`;
   const feature = primaryTask ? mainTask(primaryTask) : "";
+  const dayCount = day ? `<p class="day-count">${day.done} выполнено · ${day.remaining} осталось
+    ${day.scope ? `<span class="day-scope">${day.scope}</span>` : ""}</p>` : "";
 
-  return heading + feature + quickForm
+  return heading + dayCount + feature + quickForm
     + (overdue.length ? listSection("Просрочено", overdue, "overdue") : "")
-    + `<div class="tasks-area">${activeSections(active, Boolean(primaryTask), undated.length > 0)}
+    + `<div class="tasks-area">${activeSections(planned, Boolean(primaryTask), Boolean(overdue.length || undated.length))}
       ${undated.length ? listSection("Без даты", undated, "day") : ""}
-      ${completedSection(done)}${state.view === "day" ? `<p class="day-count">${summary} из ${selectedTasks.length} выполнено</p>` : ""}</div>`;
+      ${completedSection(done)}</div>`;
 }
 
 function quickOptions(defaults) {
@@ -202,9 +206,9 @@ function updateQuickSchedule(form) {
     : date.value && date.value !== (state.view === "day" ? state.day : "") ? formatDay(date.value) : "Дата и время";
 }
 
-function activeSections(tasks, hasMain, hasUndated) {
+function activeSections(tasks, hasMain, hasCarryover) {
   if (!tasks.length) {
-    if (hasUndated && !hasMain) return "";
+    if (hasCarryover) return "";
     return `<p class="empty">${hasMain ? "Других активных задач на этот день нет." : "Активных задач здесь пока нет."}</p>`;
   }
   if (state.view !== "upcoming") {
@@ -218,9 +222,13 @@ function activeSections(tasks, hasMain, hasUndated) {
 function dayControls() {
   return `<div class="day-controls" role="group" aria-label="Выбор дня">
     ${action("Предыдущий день", "left", "prev-day")}
-    <button type="button" class="day-picker" data-action="date" aria-label="Выбрать дату">
-      ${icon("calendar")}${shortDayFormat.format(dateObject(state.day))}
-    </button>
+    <div class="day-picker-wrap">
+      <button type="button" class="day-picker" data-calendar-toggle="${state.day}" aria-label="Выбрать дату"
+        aria-expanded="false" aria-controls="day-calendar">
+        ${icon("calendar")}${shortDayFormat.format(dateObject(state.day))}
+      </button>
+      <div id="day-calendar" class="day-calendar" role="region" aria-label="Календарь" hidden></div>
+    </div>
     ${action("Следующий день", "right", "next-day")}
     ${state.day !== today() ? '<button type="button" class="return-today" data-action="nav" data-id="day">Сегодня</button>' : ""}
   </div>`;
@@ -256,7 +264,7 @@ function completedSection(tasks) {
   if (!tasks.length) return "";
   return `<section class="done-section" aria-label="Выполненные задачи">${heading}
     <ul class="task-list" id="done-list" role="list" ${state.showDone ? "" : "hidden"}>
-      ${tasks.map((task) => taskRow(task, state.view === "day" ? "day" : "")).join("")}</ul></section>`;
+      ${tasks.map((task) => taskRow(task, state.view === "day" && task.date === state.day ? "day" : "")).join("")}</ul></section>`;
 }
 
 function taskRow(task, kind) {
@@ -278,8 +286,9 @@ function taskRow(task, kind) {
 }
 
 function matrix() {
+  const visible = model.tasks.filter((task) => state.showMatrixDone || !task.done).sort(compareTasks);
   const buckets = Object.entries(PRIORITIES).map(([id, meta]) => {
-    const tasks = model.tasks.filter((task) => task.priority === id).sort(compareTasks);
+    const tasks = visible.filter((task) => task.priority === id);
     return `<section class="bucket tone-${meta.tone}" data-drop="${id}" aria-label="${meta.label}">
       <header class="bucket-heading"><span class="bucket-mark">${icon(meta.icon)}</span>
         <div><h2>${meta.label}</h2><p>${meta.detail}</p></div><span class="bucket-count">${tasks.length}</span></header>
@@ -287,13 +296,16 @@ function matrix() {
       ${tasks.length ? "" : '<p class="empty small">Здесь пока нет задач.</p>'}
     </section>`;
   }).join("");
-  const unassigned = model.tasks.filter((task) => !task.priority).sort(compareTasks);
-  return `<p class="matrix-help"><span>Перетащите задачу или откройте её, чтобы выбрать категорию.</span><span>Откройте задачу, чтобы выбрать категорию.</span></p>
+  const unassigned = visible.filter((task) => !task.priority);
+  return `<div class="matrix-tools">
+      <p class="matrix-help"><span>Перетащите задачу или откройте её, чтобы выбрать категорию.</span><span>Откройте задачу, чтобы выбрать категорию.</span></p>
+      <label class="matrix-toggle"><input data-matrix-done type="checkbox" ${state.showMatrixDone ? "checked" : ""}>Показать выполненные</label>
+    </div>
     <div class="matrix-grid">${buckets}</div>
     <section class="matrix-backlog" data-drop="" aria-label="Без приоритета">
       <header class="list-heading"><h2>Без приоритета</h2><span>${unassigned.length}</span></header>
       <ul class="task-list" role="list">${unassigned.map((task) => taskRow(task, "matrix")).join("")}</ul>
-      ${unassigned.length ? "" : '<p class="empty small">Все задачи распределены.</p>'}
+      ${unassigned.length ? "" : '<p class="empty small">Здесь пока нет задач.</p>'}
     </section>`;
 }
 
@@ -313,12 +325,6 @@ function showDialog(kind, item) {
   if (kind === "group") renderGroupEditor(item ?? { id: "", title: "", color: "blue" });
   if (kind === "groups") {
     editor.innerHTML = `${dialogHeading("Группы")}<div class="editor-body mobile-groups">${groupNavigation()}</div>`;
-  }
-  if (kind === "date") {
-    editor.innerHTML = `${dialogHeading("Выбрать день")}
-      <form class="editor-form" data-form="date"><div class="editor-body"><label>Дата
-      <input type="date" name="day" value="${state.day}" required autofocus></label></div>
-      <footer class="editor-footer"><button class="primary-button" type="submit">Перейти</button></footer></form>`;
   }
   if (kind === "delete-group") {
     editor.innerHTML = `${dialogHeading("Удалить группу")}
@@ -544,7 +550,6 @@ document.addEventListener("submit", (event) => {
   }
   if (type === "task") setTaskFromForm(form);
   if (type === "group") setGroupFromForm(form);
-  if (type === "date") navigate("day", "", form.elements.day.value);
   if (type === "delete-group") {
     const { id } = modal;
     commit(() => {
@@ -578,7 +583,6 @@ document.addEventListener("click", (event) => {
     case "groups": showDialog("groups"); break;
     case "prev-day": navigate("day", "", shiftDay(state.day, -1)); break;
     case "next-day": navigate("day", "", shiftDay(state.day, 1)); break;
-    case "date": showDialog("date"); break;
     case "create": showDialog("task"); break;
     case "edit-task": showDialog("task", getTask(id)); break;
     case "close": editor.close(); break;
@@ -608,6 +612,12 @@ application.addEventListener("keydown", (event) => {
 });
 
 application.addEventListener("change", (event) => {
+  if (event.target.hasAttribute("data-matrix-done")) {
+    state.showMatrixDone = event.target.checked;
+    render();
+    application.querySelector("[data-matrix-done]").focus({ preventScroll: true });
+    return;
+  }
   const id = event.target.dataset.taskCheck;
   if (!id) return;
   const done = event.target.checked;
@@ -615,12 +625,13 @@ application.addEventListener("change", (event) => {
     const task = getTask(id);
     if (!task) return { message: "Задача уже удалена." };
     task.done = done;
+    task.completedOn = done ? today() : "";
     if (!done) return { message: "Задача возвращена в активные." };
     return { message: model.mainByDay[task.date] === id ? "Главная задача выполнена." : "Задача выполнена." };
   }, () => {
     const check = application.querySelector(`[data-task-check="${CSS.escape(id)}"]`);
-    (check?.closest("[hidden]") ? application.querySelector(".done-toggle") : check || application.querySelector(".add-button"))
-      ?.focus({ preventScroll: true });
+    const fallback = application.querySelector("[data-matrix-done], .done-toggle") ?? application.querySelector(".add-button");
+    (check && !check.closest("[hidden]") ? check : fallback)?.focus({ preventScroll: true });
   });
 });
 
@@ -661,4 +672,8 @@ application.addEventListener("dragend", () => {
   for (const item of application.querySelectorAll(".drop-target, .dragging")) item.classList.remove("drop-target", "dragging");
 });
 
+bindDayCalendar(application, (day) => {
+  navigate("day", "", day);
+  application.querySelector("[data-calendar-toggle]").focus({ preventScroll: true });
+});
 render();

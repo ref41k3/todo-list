@@ -38,6 +38,13 @@ function isDay(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+function shiftDay(day, amount) {
+  const date = dateObject(day);
+  date.setUTCDate(date.getUTCDate() + amount);
+  const shifted = date.toISOString().slice(0, 10);
+  return isDay(shifted) ? shifted : day;
+}
+
 function validTitle(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
@@ -61,6 +68,7 @@ function readWorkspace(raw) {
   const validGroups = groups.every((group) => validTitle(group.title) && Object.hasOwn(COLORS, group.color));
   const validTasks = tasks.every((task) => (
     validTitle(task.title) && typeof task.done === "boolean"
+    && (task.completedOn === undefined || task.completedOn === "" || isDay(task.completedOn))
     && (task.group === "" || groupIds.has(task.group))
     && (task.date === "" || isDay(task.date))
     && (task.time === "" || (task.date !== "" && validTime(task.time)))

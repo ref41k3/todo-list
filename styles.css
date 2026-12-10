@@ -30,6 +30,7 @@ button, input {
 
 button {
   cursor: pointer;
+  -webkit-tap-highlight-color: rgb(78 63 183 / 15%);
 }
 
 button:focus-visible, input:focus-visible {
@@ -128,7 +129,7 @@ h1 {
   font-size: clamp(2.4rem, 5.7vw, 3.8rem);
   font-weight: 760;
   line-height: 1.07;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.045em;
 }
 
 .composer__form {
@@ -584,8 +585,7 @@ h1 {
   }
 
   .filters button {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 auto;
     min-height: 44px;
     padding-inline: 4px;
   }
@@ -596,6 +596,12 @@ h1 {
 
   .empty-state {
     min-height: 210px;
+  }
+}
+
+@media (max-width: 360px) {
+  .composer__form {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

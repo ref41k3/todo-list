@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Личный список дел с фильтрами и сохранением задач в браузере.">
+    <title>Мои задачи — To-Do List</title>
+    <link rel="icon" href="./favicon.png" type="image/png">
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="shell site-header__inner">
+        <div class="brand">
+          <span class="brand__mark" aria-hidden="true"></span>
+          <span>To-Do List</span>
+        </div>
+        <time id="today" class="site-header__date"></time>
+      </div>
+    </header>
+
+    <main class="shell workspace">
+      <div class="overview">
+        <div class="composer">
+          <h1>Мои задачи</h1>
+          <form id="task-form" class="composer__form" novalidate>
+            <label for="task-input" class="visually-hidden">Новая задача</label>
+            <input id="task-input" name="task" type="text" placeholder="Что нужно сделать?"
+              aria-describedby="input-feedback" autocomplete="off" required>
+            <button type="submit" class="add-button">
+              <span class="plus-icon" aria-hidden="true"></span>
+              Добавить
+            </button>
+          </form>
+          <p id="input-feedback" class="input-feedback" role="status"></p>
+        </div>
+
+        <section class="progress-card" aria-labelledby="progress-heading">
+          <div class="progress-ring" id="progress-ring" aria-hidden="true">
+            <span id="progress-percent">0%</span>
+          </div>
+          <div class="progress-card__body">
+            <h2 id="progress-heading">Прогресс</h2>
+            <dl class="stats" aria-live="polite">
+              <div><dt>Выполнено</dt><dd id="completed-count">0</dd></div>
+              <div><dt>Осталось</dt><dd id="remaining-count">0</dd></div>
+            </dl>
+          </div>
+        </section>
+      </div>
+
+      <p id="storage-feedback" class="storage-feedback" role="status" hidden></p>
+
+      <section class="task-panel" aria-labelledby="list-heading">
+        <header class="task-panel__header">
+          <h2 id="list-heading">Список задач</h2>
+          <div class="filters" id="filters" role="group" aria-label="Фильтр задач">
+            <button type="button" data-filter="all" aria-pressed="true">Все</button>
+            <button type="button" data-filter="active" aria-pressed="false">Активные</button>
+            <button type="button" data-filter="completed" aria-pressed="false">Выполненные</button>
+          </div>
+        </header>
+        <ul class="task-list" id="task-list" role="list" hidden></ul>
+        <div class="empty-state" id="empty-state">
+          <div class="empty-state__icon" aria-hidden="true"><span></span></div>
+          <p class="empty-state__title" id="empty-title">Задач пока нет</p>
+          <p class="empty-state__text" id="empty-text">Добавьте первую задачу в поле выше.</p>
+        </div>
+      </section>
+    </main>
+
+    <template id="task-template">
+      <li class="task">
+        <label class="task__label">
+          <input class="task__checkbox" type="checkbox">
+          <span class="task__name"></span>
+        </label>
+        <button type="button" class="task__delete">
+          <span class="trash-icon" aria-hidden="true"></span>
+        </button>
+      </li>
+    </template>
+  </body>
+</html>
